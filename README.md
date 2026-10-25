@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Digital Garden MVP
 
-## Getting Started
+[![CI](https://github.com/Puss-M/digital-garden-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/Puss-M/digital-garden-mvp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black.svg?logo=nextdotjs)](package.json)
 
-First, run the development server:
+数字花园 MVP：把笔记变成可探索的语义图谱 —— 灵感不再是列表，而是一张会生长的网络。
+
+## 它做什么
+
+- 🌱 **记录灵感**：输入一条想法，自动在浏览器本地生成 384 维语义向量（`all-MiniLM-L6-v2`，transformers.js，无需服务端 GPU）
+- 🔗 **语义关联**：向量存入 Supabase `pgvector`，用余弦相似度找到"和我想法相近"的旧笔记，而不是字面匹配
+- 🗺️ **降维可视化**：UMAP 在 Web Worker 中把高维向量压到二维平面，笔记聚成一簇簇"思想岛屿"（`/graph` 页面 + ClusterView）
+- 💥 **灵感碰撞**：新旧想法距离足够近时触发提示，让花园自己"长出"连接
+
+## 技术要点
+
+| 层 | 选型 |
+|---|---|
+| 前端 | Next.js 16 (App Router) · TypeScript · Tailwind CSS |
+| Embedding | `@xenova/transformers`（本地推理，零 API 成本） |
+| 向量库 | Supabase Postgres + `pgvector` |
+| 降维 | `umap-js`（`app/graph/umap.worker.ts` Web Worker） |
+
+完整的技术架构与学习复盘见 [`docs/technical_summary.md`](docs/technical_summary.md)。
+
+## 快速开始
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.local.example .env.local   # Supabase 地址与 Key（如无示例文件请参考 Supabase 文档）
+npm run dev                        # 打开 / 进入花园，/graph 查看图谱
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## License
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[MIT](LICENSE)
