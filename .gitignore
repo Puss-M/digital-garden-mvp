@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...but the documented template has no secrets and must ship.
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +41,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local scratch
+.scratch/
+.probe-tmp/
+
+# embedded Postgres data dir (local dev)
+.pglite-dev/
+
+# playwright artifacts
+test-results/
+playwright-report/

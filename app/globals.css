@@ -1,28 +1,143 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/*
+ * Colour schemes.
+ *
+ * Tokens are switched by the OS preference rather than by a class, so a theme
+ * can never end up half-applied while hydration catches up. The `scheme-light`
+ * / `scheme-dark` utilities exist so the document can advertise the matching
+ * native `color-scheme` (form controls, scrollbars, caret) to the browser.
+ */
+@utility scheme-light {
+  color-scheme: light;
+}
+
+@utility scheme-dark {
+  color-scheme: dark;
+}
 
 :root {
-  background-color: #ffffff;
-  color: #111827; 
+  --dg-canvas: #f6f7f3;
+  --dg-surface: #ffffff;
+  --dg-surface-muted: #eef0ea;
+  --dg-surface-sunken: #f2f3ee;
+  --dg-ink: #151a17;
+  --dg-ink-muted: #545d57;
+  --dg-ink-subtle: #838c86;
+  --dg-line: #dee2d9;
+  --dg-line-strong: #c2c8bd;
+  --dg-accent: #2c6a4c;
+  --dg-accent-strong: #235440;
+  --dg-accent-soft: #e5efe8;
+  --dg-accent-ink: #ffffff;
+  --dg-danger: #a3352b;
+  --dg-danger-strong: #87291f;
+  --dg-danger-soft: #f8e9e6;
+  --dg-warning: #8a5a12;
+  --dg-focus: #2c6a4c;
+  --dg-shadow: 0 1px 2px rgb(21 26 23 / 0.05), 0 10px 28px -18px rgb(21 26 23 / 0.35);
+  color-scheme: light;
 }
 
-body {
-  background-color: #ffffff;
-  color: #111827;
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --dg-canvas: #0d100e;
+    --dg-surface: #151916;
+    --dg-surface-muted: #1c211d;
+    --dg-surface-sunken: #191d1a;
+    --dg-ink: #e7eae4;
+    --dg-ink-muted: #a5ada7;
+    --dg-ink-subtle: #7f8882;
+    --dg-line: #262c27;
+    --dg-line-strong: #3a423c;
+    --dg-accent: #74c39a;
+    --dg-accent-strong: #8ed4ad;
+    --dg-accent-soft: #17271f;
+    --dg-accent-ink: #0a1610;
+    --dg-danger: #e28a80;
+    --dg-danger-strong: #eda199;
+    --dg-danger-soft: #2b1917;
+    --dg-warning: #d8ae62;
+    --dg-focus: #74c39a;
+    --dg-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 14px 36px -20px rgb(0 0 0 / 0.85);
+    color-scheme: dark;
+  }
 }
 
-::-webkit-scrollbar {
-  width: 8px;
+@theme inline {
+  --color-canvas: var(--dg-canvas);
+  --color-surface: var(--dg-surface);
+  --color-surface-muted: var(--dg-surface-muted);
+  --color-surface-sunken: var(--dg-surface-sunken);
+  --color-ink: var(--dg-ink);
+  --color-ink-muted: var(--dg-ink-muted);
+  --color-ink-subtle: var(--dg-ink-subtle);
+  --color-line: var(--dg-line);
+  --color-line-strong: var(--dg-line-strong);
+  --color-accent: var(--dg-accent);
+  --color-accent-strong: var(--dg-accent-strong);
+  --color-accent-soft: var(--dg-accent-soft);
+  --color-accent-ink: var(--dg-accent-ink);
+  --color-danger: var(--dg-danger);
+  --color-danger-strong: var(--dg-danger-strong);
+  --color-danger-soft: var(--dg-danger-soft);
+  --color-warning: var(--dg-warning);
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-panel: var(--dg-shadow);
 }
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--dg-line-strong) transparent;
+  }
+
+  body {
+    background-color: var(--dg-canvas);
+    color: var(--dg-ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* A single, consistent focus ring for every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--dg-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--dg-accent-soft);
+    color: var(--dg-ink);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--dg-line-strong);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
