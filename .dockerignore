@@ -20,9 +20,19 @@ coverage
 .gitignore
 
 # tests & test-only tooling
-# Excluding these also keeps `next build`'s project-wide typecheck scoped to the
-# app: a type error inside test config cannot fail a production image build.
+# The earlier claim here — that excluding `tests` keeps `next build`'s
+# project-wide typecheck away from test files — was never true, and the image
+# build failed because of it: `scripts/eval-retrieval.ts` imports
+# `tests/fixtures/corpus`, so excluding the whole directory left that import
+# unresolvable and `tsc` (run by `next build`) aborted with
+# "Cannot find module '../tests/fixtures/corpus'".
+#
+# Only the fixtures are let back in: 24KB of typed data, no secrets, and a real
+# build-time dependency of a script that lives in the project. Everything else
+# test-only stays out.
 tests
+!tests/fixtures
+!tests/fixtures/**
 playwright-report
 test-results
 vitest.config.*
