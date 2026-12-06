@@ -1,0 +1,60 @@
+# Build context exclusions for the app image.
+# Goal: the context is source only — never dependencies, build output, VCS,
+# tests or secrets. A smaller context is also a faster, more cacheable build.
+
+# dependencies
+node_modules
+.pnp
+.pnp.*
+.yarn
+
+# next.js / build output
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# version control
+.git
+.gitignore
+
+# tests & test-only tooling
+# The earlier claim here — that excluding `tests` keeps `next build`'s
+# project-wide typecheck away from test files — was never true, and the image
+# build failed because of it: `scripts/eval-retrieval.ts` imports
+# `tests/fixtures/corpus`, so excluding the whole directory left that import
+# unresolvable and `tsc` (run by `next build`) aborted with
+# "Cannot find module '../tests/fixtures/corpus'".
+#
+# Only the fixtures are let back in: 24KB of typed data, no secrets, and a real
+# build-time dependency of a script that lives in the project. Everything else
+# test-only stays out.
+tests
+!tests/fixtures
+!tests/fixtures/**
+playwright-report
+test-results
+vitest.config.*
+playwright.config.*
+eslint.config.*
+.github
+
+# env & secrets (never bake these into an image)
+.env
+.env.*
+*.pem
+
+# docs — keep README for the image label / OCI metadata
+*.md
+!README.md
+
+# local noise
+.probe-tmp
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.vercel
+.vscode
+.idea
