@@ -75,7 +75,12 @@ export const pgvectorDialect: Dialect = {
   embeddingType: 'vector(1024)',
   embeddingIndex:
     'create index if not exists notes_embedding_hnsw_idx on notes using hnsw (embedding vector_cosine_ops) with (m = 16, ef_construction = 64);',
-  bootstrapSql: '',
+  // The migration declares EMBEDDING_TYPE as vector(1024), which aborts on a
+  // clean database unless the extension exists first. bootstrapSql runs before
+  // the migration, so this is the only place that fixes production without also
+  // forcing the extension on the portable (PGlite) dialect, which maps the type
+  // to real[] and does not need it.
+  bootstrapSql: 'create extension if not exists vector;',
   similarityExpr: (col, p) => `(1 - (${col} <=> ${p}::vector))`,
   distanceExpr: (col, p) => `(${col} <=> ${p}::vector)`,
   encodeVector: (v) => `[${Array.from(v).join(',')}]`,
