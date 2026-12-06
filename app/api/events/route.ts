@@ -8,6 +8,8 @@
  * heartbeat comment keeps intermediaries from idling the connection out and
  * surfaces a dead client (a write to a closed stream throws, ending the pump).
  */
+import { getContainer } from '@/src/server/container';
+import { requireUser, withApi } from '@/src/server/http';
 import { getEventBus } from '@/src/lib/event-bus';
 
 export const runtime = 'nodejs';
@@ -15,7 +17,17 @@ export const dynamic = 'force-dynamic';
 
 const HEARTBEAT_MS = 25_000;
 
-export async function GET(req: Request): Promise<Response> {
+// Wrapped in withApi so a thrown AppError becomes a 401 response instead of an
+// unhandled rejection — every other route in this app uses the same wrapper.
+export const GET = withApi('/api/events', async (req: Request): Promise<Response> => {
+  // Auth is required. Without this the stream broadcast note titles — including
+  // private ones — to anyone who could open the URL. That was both a data leak
+  // and the opposite of what docs/API.md claims ("Auth required"). Resolving the
+  // user before opening the stream makes an anonymous request a clean 401
+  // instead of a connected 200 that silently leaks.
+  const { db } = await getContainer();
+  await requireUser(req, db);
+
   const encoder = new TextEncoder();
   const bus = getEventBus();
 
@@ -81,4 +93,4 @@ export async function GET(req: Request): Promise<Response> {
       'x-accel-buffering': 'no',
     },
   });
-}
+});

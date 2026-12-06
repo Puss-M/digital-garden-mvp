@@ -113,6 +113,64 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # The portable (PGlite) dialect is exercised by `test`; this job is the only
+  # one that proves the *production* schema works. It used to not exist, and as a
+  # result db/migrations/0001_init.sql could declare `vector(1024)` without ever
+  # creating the `vector` extension — every clean deploy failed and no CI job
+  # noticed. A pgvector service plus a real migrate later, it cannot regress
+  # silently again.
+  pgvector:
+    name: production schema (pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: garden
+          POSTGRES_PASSWORD: garden
+          POSTGRES_DB: garden
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U garden -d garden"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Apply the canonical migration to a clean pgvector database
+        # This mirrors what docker-compose runs. If the vector extension is
+        # missing, or the HNSW index DDL is wrong, this step fails.
+        run: npm run db:migrate
+        env:
+          DATABASE_URL: postgres://garden:garden@127.0.0.1:5432/garden
+          SQL_DIALECT: pgvector
+      - name: Assert the vector column and HNSW index exist
+        run: |
+          PGPASSWORD=garden psql -h 127.0.0.1 -U garden -d garden -v ON_ERROR_STOP=1 -c "
+            select format_type(a.atttypid, a.atttypmod) as embedding_type
+              from pg_attribute a
+             where a.attrelid = 'notes'::regclass and a.attname = 'embedding';
+          "
+          PGPASSWORD=garden psql -h 127.0.0.1 -U garden -d garden -v ON_ERROR_STOP=1 -c "
+            do \$\$
+            begin
+              if not exists (
+                select 1 from pg_indexes
+                 where tablename = 'notes' and indexname = 'notes_embedding_hnsw_idx'
+              ) then
+                raise exception 'HNSW index missing on notes.embedding';
+              end if;
+            end
+            \$\$;
+          "
+
   e2e:
     name: e2e (optional)
     runs-on: ubuntu-latest

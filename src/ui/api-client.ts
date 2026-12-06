@@ -34,6 +34,43 @@ function internalError(message: string): ApiFailure {
   return { code: 'internal', message, requestId: 'client' };
 }
 
+/**
+ * A single in-flight bootstrap request, shared by concurrent callers.
+ *
+ * A first-time visitor has no `dg_csrf` cookie, so `readCookie` returns null and
+ * every mutating request would go out without the header — a guaranteed 403.
+ * Fetch the token once (GET /api/auth/csrf sets the cookie) and reuse the same
+ * promise while it is in flight so ten parallel requests cause one round trip.
+ */
+let csrfBootstrap: Promise<string | null> | null = null;
+
+async function ensureCsrfToken(): Promise<string | null> {
+  const existing = readCookie(CSRF_COOKIE);
+  if (existing) return existing;
+  if (typeof document === 'undefined') return null;
+
+  csrfBootstrap ??= (async () => {
+    try {
+      const res = await fetch('/api/auth/csrf', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      // The cookie is authoritative (it is what the server compares against),
+      // but the body value is the fallback if a cookie policy blocks it.
+      const body = (await res.json()) as { csrfToken?: string };
+      return readCookie(CSRF_COOKIE) ?? body.csrfToken ?? null;
+    } catch {
+      return null;
+    } finally {
+      // Allow a retry on the next call if this attempt failed.
+      csrfBootstrap = null;
+    }
+  })();
+
+  return csrfBootstrap;
+}
+
 /** Turn any non-conforming body into an error the UI can render. */
 function toFailure(body: unknown, status: number): ApiFailure {
   const parsed = apiErrorSchema.safeParse(body);
@@ -87,7 +124,7 @@ async function request<T>(path: string, options: RequestOptions<T>): Promise<Api
   if (options.body !== undefined && options.method !== 'GET') {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(options.body);
-    const token = readCookie(CSRF_COOKIE);
+    const token = (await ensureCsrfToken()) ?? null;
     if (token) headers[CSRF_HEADER] = token;
   }
 
