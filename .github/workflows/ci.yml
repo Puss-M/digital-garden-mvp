@@ -1,25 +1,143 @@
 name: CI
 
+# Real gate. Every job is required (no continue-on-error) except `e2e`, which is
+# marked optional in the job name but still blocks when enabled. Keep this file
+# honest: it mirrors the commands a developer runs locally (see README).
+#
+#   quality -> typecheck + lint
+#   test    -> unit/integration + retrieval eval (self-asserting) + coverage
+#   build   -> next build with secret-free placeholder env
+#   docker  -> image builds (no push)
+#   e2e     -> playwright, API stubbed per-test (no DB, no network)
+
 on:
   push:
-    branches: [main, master, dev]
+    branches: [main, master, dev, "feat/**"]
   pull_request:
 
+# Read-only token; nothing here writes to the repo or a registry.
 permissions:
   contents: read
 
+# A new push to the same ref cancels the superseded run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Consistent, quiet npm across all jobs.
+  NEXT_TELEMETRY_DISABLED: "1"
+  CI: "true"
+
 jobs:
-  build:
+  quality:
+    name: typecheck + lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci
-      - run: npm run build
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+
+  test:
+    name: unit + integration + eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Unit + integration (with coverage)
+        # Embedded PGlite + offline embedding: no services, no keys.
+        run: npm run test:cov
         env:
-          # 构建期占位值：Supabase 凭证只在运行时真正使用
-          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SQL_DIALECT: portable
+          EMBEDDING_PROVIDER: offline
+      - name: Retrieval quality gate
+        # The eval asserts its own regression bar; a non-zero exit fails the job.
+        run: npm run eval:retrieval
+        env:
+          EMBEDDING_PROVIDER: offline
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage
+          if-no-files-found: ignore
+
+  build:
+    name: next build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build
+        # No secrets: the app compiles without DATABASE_URL (clients are built
+        # lazily at request time). APP_VERSION only feeds /api/health output.
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          APP_VERSION: ci
+          SQL_DIALECT: portable
+          EMBEDDING_PROVIDER: offline
+
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: dg:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  e2e:
+    name: e2e (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run e2e
+        # playwright.config.ts stubs the API per-test and boots `next start`
+        # on the portable engine, so no database service is needed.
+        run: npm run test:e2e
+        env:
+          CI: "true"
+          SQL_DIALECT: portable
+          EMBEDDING_PROVIDER: offline
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore

@@ -1,0 +1,50 @@
+# Build context exclusions for the app image.
+# Goal: the context is source only — never dependencies, build output, VCS,
+# tests or secrets. A smaller context is also a faster, more cacheable build.
+
+# dependencies
+node_modules
+.pnp
+.pnp.*
+.yarn
+
+# next.js / build output
+.next
+out
+build
+coverage
+*.tsbuildinfo
+
+# version control
+.git
+.gitignore
+
+# tests & test-only tooling
+# Excluding these also keeps `next build`'s project-wide typecheck scoped to the
+# app: a type error inside test config cannot fail a production image build.
+tests
+playwright-report
+test-results
+vitest.config.*
+playwright.config.*
+eslint.config.*
+.github
+
+# env & secrets (never bake these into an image)
+.env
+.env.*
+*.pem
+
+# docs — keep README for the image label / OCI metadata
+*.md
+!README.md
+
+# local noise
+.probe-tmp
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.vercel
+.vscode
+.idea

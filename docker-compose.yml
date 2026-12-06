@@ -1,0 +1,91 @@
+# =============================================================================
+# Digital Garden — local production-like stack.
+#
+#   docker compose up --build
+#   then open http://localhost:3000
+#
+# Requires Docker Desktop to be RUNNING (the engine, not just the CLI).
+#
+# Services:
+#   db      pgvector/pgvector:pg16 — real Postgres 16 + HNSW, healthchecked
+#   migrate one-shot; applies db/migrations via the app's own migrate script,
+#           then exits 0. app only starts once this completes successfully.
+#   app     the Next.js standalone image, waits for db healthy + migrate done
+#
+# Migrations are NOT mounted into the db's docker-entrypoint init dir: the SQL is
+# templated ({{EMBEDDING_TYPE}} / {{EMBEDDING_INDEX}}) and must be rendered by
+# scripts/migrate.ts for the chosen dialect. The migrate service does exactly that.
+# =============================================================================
+
+name: digital-garden
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-garden}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-garden}
+      POSTGRES_DB: ${POSTGRES_DB:-garden}
+    ports:
+      # Exposed for local psql/inspection; app reaches it over the compose network.
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-garden}:${POSTGRES_PASSWORD:-garden}@db:5432/${POSTGRES_DB:-garden}
+      SQL_DIALECT: pgvector
+      LOG_LEVEL: info
+    depends_on:
+      db:
+        condition: service_healthy
+    # Runs once, exits 0, never restarts. app gates on completion below.
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-garden}:${POSTGRES_PASSWORD:-garden}@db:5432/${POSTGRES_DB:-garden}
+      SQL_DIALECT: pgvector
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-offline}
+      EMBEDDING_HTTP_URL: ${EMBEDDING_HTTP_URL:-}
+      EMBEDDING_HTTP_KEY: ${EMBEDDING_HTTP_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-m3}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      RATE_LIMIT_CAPACITY: ${RATE_LIMIT_CAPACITY:-30}
+      RATE_LIMIT_REFILL_PER_SEC: ${RATE_LIMIT_REFILL_PER_SEC:-0.5}
+      RATE_LIMIT_AUTH_CAPACITY: ${RATE_LIMIT_AUTH_CAPACITY:-10}
+      RATE_LIMIT_AUTH_REFILL_PER_SEC: ${RATE_LIMIT_AUTH_REFILL_PER_SEC:-0.1}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${APP_VERSION:-0.2.0}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
