@@ -26,3 +26,22 @@ begin
     alter table ideas add column is_public boolean default true;
   end if;
 end $$;
+
+-- Restrict anonymous demo clients to public records. Do not use with sensitive data.
+alter table ideas enable row level security;
+drop policy if exists garden_public_select on ideas;
+create policy garden_public_select on ideas for select to anon using (is_public is true);
+drop policy if exists garden_public_insert on ideas;
+create policy garden_public_insert on ideas for insert to anon with check (is_public is true);
+
+create or replace function match_ideas(query_embedding vector(384), match_threshold float,
+                                       match_count integer, exclude_id bigint)
+returns table (id bigint, author text, similarity float)
+language sql stable security invoker set search_path = public, extensions as $$
+  select i.id, i.author, 1 - (i.embedding <=> query_embedding) as similarity
+  from ideas i
+  where i.is_public and i.id <> exclude_id and i.embedding is not null
+    and 1 - (i.embedding <=> query_embedding) >= match_threshold
+  order by i.embedding <=> query_embedding, i.id
+  limit greatest(0, least(match_count, 20));
+$$;

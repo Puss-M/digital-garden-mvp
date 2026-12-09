@@ -1,15 +1,10 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { supabase } from '../../utils/supabase';
+import { configured, getSupabase } from '../../utils/supabase';
 import Link from 'next/link';
 
-interface Idea {
-  id: number;
-  content: string;
-  created_at: string;
-  embedding: number[] | string;
-}
+import { fixture, readPoints } from './dataset';
 
 interface Node {
   id: number;
@@ -43,73 +38,43 @@ export default function GraphPage() {
     return () => window.removeEventListener('resize', updateDimensions);
   }, []);
 
+  const [failure, setFailure] = useState('');
+  const [demo, setDemo] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    workerRef.current = new Worker(new URL('./umap.worker.ts', import.meta.url));
-    workerRef.current.onmessage = (e) => {
-      const { nodes: processedNodes, error } = e.data;
-      if (error) {
-        console.error(error);
-      } else {
-        setNodes(processedNodes);
-      }
-      setIsLoading(false);
+    let active = true;
+    const sample = !configured || new URLSearchParams(location.search).get('demo') === '1';
+    setDemo(sample);
+    setFailure('');
+    setIsLoading(true);
+    const fail = () => {
+      if (active) { setFailure('图谱未能载入。请检查连接，或切换到样例数据。'); setIsLoading(false); }
     };
-
-    fetchAndProcessIdeas();
-
-    return () => {
-      workerRef.current?.terminate();
-    };
-  }, []);
-
-  const fetchAndProcessIdeas = async () => {
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from('ideas')
-        .select('*')
-        .order('created_at', { ascending: true });
-
-      if (error) {
-        console.error('Error fetching ideas:', error);
-        setIsLoading(false);
-        return;
+    async function load() {
+      let points = fixture;
+      if (!sample) {
+        const {data, error} = await getSupabase().from('ideas')
+          .select('id,content,embedding').eq('is_public', true)
+          .order('created_at', {ascending: false}).limit(200);
+        if (error) throw error;
+        points = readPoints(data || []);
       }
-
-      const ideasWithEmbeddings = (data || []).reduce((acc: any[], idea: Idea) => {
-        let embedding = idea.embedding;
-        if (typeof embedding === 'string') {
-          try {
-            embedding = JSON.parse(embedding);
-          } catch (e) {
-            console.error('Failed to parse embedding for idea', idea.id, e);
-            return acc;
-          }
-        }
-
-        if (Array.isArray(embedding) && embedding.length > 0) {
-          acc.push({ ...idea, embedding });
-        }
-        return acc;
-      }, []);
-
-      if (ideasWithEmbeddings.length < 3) {
-        console.warn('Not enough data for UMAP (min 3 required).');
-        setNodes([]);
-        setIsLoading(false);
-        return;
-      }
-
-      workerRef.current?.postMessage({
-        embeddings: ideasWithEmbeddings.map((idea: Idea) => idea.embedding),
-        ideas: ideasWithEmbeddings
-      });
-
-    } catch (error) {
-      console.error('Error processing ideas:', error);
-      setIsLoading(false);
+      if (!active) return;
+      if (points.length < 3) { setNodes([]); setIsLoading(false); return; }
+      const worker = new Worker(new URL('./umap.worker.ts', import.meta.url));
+      workerRef.current = worker;
+      worker.onerror = fail;
+      worker.onmessage = ({data}) => {
+        if (!active) return;
+        if (data.error) { fail(); return; }
+        setNodes(data.nodes); setIsLoading(false);
+      };
+      worker.postMessage({ideas: points, embeddings: points.map(p => p.embedding)});
     }
-  };
+    load().catch(fail);
+    return () => { active = false; workerRef.current?.terminate(); };
+  }, [attempt]);
 
   // Pre-calculate positions and connections
   const { positionedNodes, connections } = useMemo(() => {
@@ -129,7 +94,7 @@ export default function GraphPage() {
         const dx = a.cx - b.cx;
         const dy = a.cy - b.cy;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        
+
         if (dist < 150) {
           conns.push({
             id: `${a.id}-${b.id}`,
@@ -149,9 +114,10 @@ export default function GraphPage() {
   return (
     <div className="flex h-screen bg-gray-900 font-sans text-white">
       {/* Sidebar */}
-      <aside className="w-64 bg-gray-950 text-white flex flex-col p-6 shadow-lg z-10">
+      <aside className="w-40 sm:w-64 bg-gray-950 text-white flex flex-col p-6 shadow-lg z-10">
         <h1 className="text-2xl font-bold tracking-tight mb-10">Digital Garden</h1>
-        
+
+        <p className="text-sm mb-6 text-gray-300">{demo ? '样例模式 · 9 条虚构笔记。向量为手工构造，布局由 UMAP 实时生成。' : '最近 200 条公开笔记；只展示有效向量。'}</p>
         <nav className="flex-1 space-y-4">
           <Link href="/">
             <button className="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors duration-200 font-medium text-gray-400">
@@ -182,10 +148,12 @@ export default function GraphPage() {
               <div className="text-gray-400 text-xl animate-pulse">Calculating graph layout...</div>
             </div>
           </div>
+        ) : failure ? (
+          <div role="alert" className="p-8">{failure} <button onClick={() => setAttempt(v => v + 1)}>重试</button> · <a href="/graph?demo=1">查看样例</a></div>
         ) : nodes.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-gray-400 text-xl">
-              Not enough data to generate graph (need at least 3 ideas).
+              需要至少 3 条带有效向量的公开笔记。 <a href="/graph?demo=1">查看样例图谱</a>
             </div>
           </div>
         ) : (
@@ -214,11 +182,14 @@ export default function GraphPage() {
                   fill={hoveredNode === node.id ? '#22d3ee' : '#06b6d4'}
                   fillOpacity={0.8}
                   className="transition-all duration-300 cursor-pointer"
+                  tabIndex={0} role="img" aria-label={node.content}
+                  onFocus={() => setHoveredNode(node.id)} onBlur={() => setHoveredNode(null)}
+                  onClick={() => setHoveredNode(node.id)}
                   onMouseEnter={() => setHoveredNode(node.id)}
                   onMouseLeave={() => setHoveredNode(null)}
                   style={{
-                    filter: hoveredNode === node.id 
-                      ? 'drop-shadow(0 0 10px rgba(34, 211, 238, 0.8))' 
+                    filter: hoveredNode === node.id
+                      ? 'drop-shadow(0 0 10px rgba(34, 211, 238, 0.8))'
                       : 'drop-shadow(0 0 5px rgba(6, 182, 212, 0.3))'
                   }}
                 />
@@ -231,7 +202,7 @@ export default function GraphPage() {
               if (!node) return null;
               const textWidth = Math.min(300, node.content.length * 8 + 20);
               const textHeight = 40;
-              
+
               // Ensure tooltip stays within bounds (basic logic)
               let tx = node.cx + 15;
               let ty = node.cy - 20;

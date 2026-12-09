@@ -27,11 +27,20 @@
 ## 快速开始
 
 ```bash
-npm install
-cp .env.local.example .env.local   # Supabase 地址与 Key（如无示例文件请参考 Supabase 文档）
-npm run dev                        # 打开 / 进入花园，/graph 查看图谱
+npm ci
+npm run dev
 ```
+
+打开 <http://localhost:3000/graph?demo=1>。无需账号、模型下载或数据库：用鼠标、键盘 Tab 或触屏选择节点，查看九条虚构笔记如何投影到二维。样例向量是手工构造的，不是模型质量评测；图中的连线表示二维画布上的邻近，而非因果关系。未配置数据库时首页自动进入样例。
+
+要连接自己的 Supabase，请在专用测试库中检查并应用 `supabase_schema.sql`，只使用虚构或愿意公开的笔记；此演示无用户认证，也不提供私密笔记。在 `.env.local` 配置 `NEXT_PUBLIC_SUPABASE_URL` 和 **匿名**密钥 `NEXT_PUBLIC_SUPABASE_ANON_KEY`，重启后访问 `/`。不要填入 service-role 密钥。真实图谱取最近 200 条公开笔记，只处理有效的 384 维向量。
 
 ## License
 
 [MIT](LICENSE)
+
+### 已配置项目的兼容边界
+
+样例图谱与 SQL 无关。仅在**新建测试库**中使用本版 schema；不要把整份 SQL 当作已有生产库的迁移。它会在 `ideas` 表启用 RLS，给匿名用户增加公开读写策略，并新增按 `exclude_id` 排除自身的匹配函数。旧的策略和函数重载不会自动移除，请先审查；没有身份认证或滥用防护，勿公开开放写入。现有私有数据不会被自动迁移或转为公开。
+
+旧页面曾调用服务端 `/api/embed`，与 384 维 schema 不一致。本版改用浏览器模型，移除该路由及其服务端 Token 依赖。调用旧 API 的外部客户端需单独适配。不同模型生成的向量即使维数相同也不可混比；请在独立数据集中重算后验证，不要截断或覆盖现有向量。初次下载模型需要联网，纯图谱样例不下载模型。

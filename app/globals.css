@@ -1,10 +1,8 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root {
   background-color: #ffffff;
-  color: #111827; 
+  color: #111827;
 }
 
 body {

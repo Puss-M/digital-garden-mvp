@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { UMAP } from 'umap-js';
-import { supabase } from '@/utils/supabase';
+import { getSupabase } from '@/utils/supabase';
 import { Note } from '../types';
 
 export const ClusterView: React.FC = () => {
@@ -21,7 +21,7 @@ export const ClusterView: React.FC = () => {
   useEffect(() => {
     async function calculateGraph() {
       // 1. 拉取数据
-      const { data } = await supabase.from('ideas').select('*').limit(100);
+      const { data } = await getSupabase().from('ideas').select('*').limit(100);
       if (!data || data.length === 0) {
         setLoading(false);
         return;
@@ -46,12 +46,12 @@ export const ClusterView: React.FC = () => {
 
       // 3. UMAP 计算 (运行在主线程，数据量小没问题)
       // 关键参数：nNeighbors 设小一点，防止数据少时报错
-      const umap = new UMAP({ 
-        nNeighbors: Math.min(5, validData.length - 1), 
-        minDist: 0.1, 
-        spread: 1.0 
+      const umap = new UMAP({
+        nNeighbors: Math.min(5, validData.length - 1),
+        minDist: 0.1,
+        spread: 1.0
       });
-      
+
       const embeddings = validData.map(d => d.embedding);
       const layout = umap.fit(embeddings);
 
@@ -78,7 +78,7 @@ export const ClusterView: React.FC = () => {
 
   return (
     <div ref={containerRef} className="w-full h-[600px] bg-slate-900/50 rounded-2xl border border-slate-800 relative overflow-hidden group">
-      
+
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center text-emerald-500 animate-pulse">
           <div className="flex flex-col items-center gap-2">
@@ -114,7 +114,7 @@ export const ClusterView: React.FC = () => {
           </div>
         </div>
       ))}
-      
+
       {!loading && points.length === 0 && (
         <div className="absolute inset-0 flex items-center justify-center text-slate-500">
            暂无数据，快去发一条想法吧！

@@ -10,7 +10,11 @@ self.onmessage = (e: MessageEvent) => {
 
   try {
     // Apply UMAP
+    // Fixed seed: the same ordered dataset presents the same map on repeat visits.
+    let state = 0x6467;
+    const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 0x100000000);
     const umap = new UMAP({
+      random,
       nComponents: 2,
       nNeighbors: Math.min(5, embeddings.length - 1),
       minDist: 0.1,
@@ -25,7 +29,7 @@ self.onmessage = (e: MessageEvent) => {
     const minY = Math.min(...yCoords);
     const maxY = Math.max(...yCoords);
 
-    const nodes = ideas.map((idea: any, i: number) => ({
+    const nodes = ideas.map((idea: { id: number; content: string }, i: number) => ({
       id: idea.id,
       content: idea.content,
       x: (layout[i][0] - minX) / (maxX - minX || 1),

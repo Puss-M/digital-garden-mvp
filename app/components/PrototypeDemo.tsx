@@ -3,7 +3,8 @@ import { Note, SemanticMatch } from '../types';
 import { NoteCard } from '../components/NoteCard';
 import { InputArea } from '../components/InputArea';
 import { Navbar } from '../components/Navbar';
-import { supabase } from '@/utils/supabase';
+import { embed } from '../../utils/embedding';
+import { getSupabase } from '@/utils/supabase';
 import { Search, Plus, Users, Sparkles, X, Grid, List } from 'lucide-react';
 
 export const PrototypeDemo: React.FC = () => {
@@ -18,14 +19,14 @@ export const PrototypeDemo: React.FC = () => {
   // Fetch initial data
   useEffect(() => {
     fetchRealNotes();
-    const channel = supabase.channel('realtime').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ideas' }, (payload) => {
+    const channel = getSupabase().channel('realtime').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ideas' }, (payload) => {
         if (payload.new.author !== userNameRef.current) fetchRealNotes();
     }).subscribe();
-    return () => { supabase.removeChannel(channel); }
+    return () => { getSupabase().removeChannel(channel); }
   }, []);
 
   const fetchRealNotes = async () => {
-    const { data } = await supabase.from('ideas').select('*').order('created_at', { ascending: false }).limit(50);
+    const { data } = await getSupabase().from('ideas').select('*').order('created_at', { ascending: false }).limit(50);
     if (data) setLocalNotes(data.map(i => ({
         id: i.id.toString(),
         author: i.author || '匿名',
@@ -41,51 +42,51 @@ export const PrototypeDemo: React.FC = () => {
   const handlePost = async (title: string, content: string, isPublic: boolean) => {
     const currentAuthor = userName;
     const tempId = Date.now().toString();
-    setLocalNotes(p => [{ 
-        id: tempId, 
-        author: currentAuthor, 
-        title, 
-        content, 
-        timestamp: 'Just now', 
-        tags: [], 
+    setLocalNotes(p => [{
+        id: tempId,
+        author: currentAuthor,
+        title,
+        content,
+        timestamp: 'Just now',
+        tags: [],
         isLocalUser: true,
-        isPublic 
+        isPublic
     }, ...p]);
-    
+
     setIsAnalyzing(true);
     setMatchAlert(null);
 
     try {
-        const res = await fetch('/api/embed', { method: 'POST', body: JSON.stringify({ text: content }) });
-        const { embedding } = await res.json();
-        
-        await supabase.from('ideas').insert({ 
-            content, 
+        const embedding = await embed(content);
+
+        const { data: saved, error } = await getSupabase().from('ideas').insert({
+            content,
             title: title || null,
-            author: currentAuthor, 
+            author: currentAuthor,
             embedding,
             is_public: isPublic,
             tags: []
-        });
-        
-        const { data: matches } = await supabase.rpc('match_ideas', { 
-            query_embedding: embedding, 
-            match_threshold: 0.25, 
-            match_count: 1, 
-            current_author: currentAuthor 
+        }).select('id').single();
+        if (error || !saved) throw new Error('保存失败');
+
+        const { data: matches } = await getSupabase().rpc('match_ideas', {
+            query_embedding: embedding,
+            match_threshold: 0.25,
+            match_count: 1,
+            exclude_id: saved.id
         });
 
         if (matches?.length) {
-            setMatchAlert({ 
-                found: true, 
-                targetNoteId: matches[0].id.toString(), 
-                reason: `Found similar idea from ${matches[0].author}` 
+            setMatchAlert({
+                found: true,
+                targetNoteId: matches[0].id.toString(),
+                reason: `Found similar idea from ${matches[0].author}`
             });
         }
-    } catch (e) { 
+    } catch (e) {
         console.error(e);
-    } finally { 
-        setIsAnalyzing(false); 
+    } finally {
+        setIsAnalyzing(false);
         fetchRealNotes();
     }
   };
@@ -109,7 +110,7 @@ export const PrototypeDemo: React.FC = () => {
                         <X className="w-7 h-7" />
                     </button>
                 </div>
-                
+
                 <p className="text-gray-600 text-xl mb-8 leading-relaxed">
                     {matchAlert.reason}
                 </p>
@@ -147,7 +148,7 @@ export const PrototypeDemo: React.FC = () => {
           <div className="py-10 px-8">
               <h1 className="font-serif text-4xl font-black text-gray-900 tracking-tight">Swift Ideas</h1>
           </div>
-          
+
           <div className="flex-1 overflow-y-auto px-8 py-6 space-y-10">
               {/* Navigation */}
               <div className="space-y-6">
@@ -210,9 +211,9 @@ export const PrototypeDemo: React.FC = () => {
           <div className="border-b border-gray-100 p-8">
               <div className="relative w-full">
                   <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-7 h-7 text-gray-400" />
-                  <input 
-                      type="text" 
-                      placeholder="Search ideas..." 
+                  <input
+                      type="text"
+                      placeholder="Search ideas..."
                       className="w-full h-16 bg-gray-50 border border-transparent focus:bg-white focus:border-purple-200 focus:shadow-md rounded-2xl pl-16 pr-6 text-xl outline-none transition-all shadow-sm"
                   />
               </div>
