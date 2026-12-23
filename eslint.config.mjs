@@ -1,23 +1,38 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import { defineConfig, globalIgnores } from 'eslint/config';
+import nextVitals from 'eslint-config-next/core-web-vitals';
+import nextTs from 'eslint-config-next/typescript';
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
+    '.next/**',
+    'out/**',
+    'build/**',
+    'coverage/**',
+    'next-env.d.ts',
+    'playwright-report/**',
+    'test-results/**',
   ]),
   {
+    // The debt that used to be downgraded to warnings is fixed rather than
+    // suppressed, so both rules are hard gates again.
     rules: {
-      // 技术债降级（存量 any / <img> 债务另行清偿）；其余 error 保持硬门禁
-      "@typescript-eslint/no-explicit-any": "warn",
-      "@next/next/no-img-element": "warn",
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+      eqeqeq: ['error', 'smart'],
+      'no-console': ['warn', { allow: ['error', 'warn'] }],
+      '@next/next/no-img-element': 'error',
+    },
+  },
+  {
+    files: ['scripts/**/*.ts', 'tests/**/*.ts', 'tests/**/*.tsx'],
+    rules: {
+      // CLI scripts and tests legitimately print to stdout.
+      'no-console': 'off',
     },
   },
 ]);
